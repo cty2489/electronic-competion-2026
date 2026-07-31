@@ -1,0 +1,44 @@
+MaixCAM Windows 自动图传录像——复制到 Windows 后先看这里
+============================================================
+
+1. 先把旧版目录移走或删除，不要把新版文件直接覆盖到旧目录里混用。
+
+2. 把新版整个文件夹复制到 Windows 普通目录，例如：
+   D:\MaixCAM_AutoRecorder_Source
+
+3. 安装 64 位 Python 3.10+（推荐 3.12/3.13），安装时勾选 PATH。
+
+4. 电脑和 MaixCAM 连接同一个手机热点，并启动 MaixCAM 图传。
+
+5. 如需用浏览器验证，可打开：
+   http://MaixCAM实际IP:8000/stream
+   看到画面后必须关闭该页面，再测试本程序。
+
+6. 先双击 run_source_windows.bat 做真实图传测试。
+
+7. 测试正常后双击 build_windows.bat 生成便携 EXE。
+
+8. 生成结果：
+   release\MaixCAM_AutoRecorder_Windows_x64\MaixCAM_AutoRecorder.exe
+
+9. 最终只需复制 release 便携目录或 ZIP；运行电脑不再需要 Python。
+
+完整说明：README.md
+Windows 验收：WINDOWS_TEST_CHECKLIST.md
+
+重要说明：
+- 当前修复版为 1.0.3；主界面标题必须显示 v1.0.3。
+- v1.0.3 专门修复“浏览器有画面、录像也正常，但实时预览为空”。
+- 录像时，FFmpeg 只连接一次 MaixCAM，同时保存 MP4，并把画面转发到本机 UDP 127.0.0.1:23888；FFplay 从本机中继显示实时画面。
+- 点击“暂停录像”后，预览自动切换为 MaixCAM 直连；点击“恢复录像”前，程序先关闭直连，再启动录像并切回本机中继。
+- 实时画面显示在标题为“MaixCAM 实时图传”的独立 FFplay 窗口中。
+- 关闭 FFplay 预览不会停止录像；关闭主程序才会停止。
+- 手机热点重启后 IP 可能变化，程序会自动重新扫描。
+- 不要把便携程序放在 C:\Program Files 等不可写目录。
+
+若录像正常但实时窗口仍无画面：
+1. 确认标题是 v1.0.3，并关闭所有浏览器 /stream 页面；
+2. 双击 test_preview_windows.bat；
+3. 先选择 1：主程序保持录像，但关闭主程序打开的 FFplay 窗口，测试本机中继；
+4. 再选择 2：先在主程序暂停录像并关闭 FFplay，再输入 MaixCAM 实际 IP，测试板端直连；
+5. 若仍失败，保存 logs\app.log、logs\ffmpeg_*.log、logs\ffplay_*.log。

@@ -1,0 +1,23 @@
+Third-party components
+======================
+
+FFmpeg / FFplay
+---------------
+This project can download the GPL Windows x64 build produced by
+BtbN/FFmpeg-Builds from:
+https://github.com/BtbN/FFmpeg-Builds
+
+FFmpeg project:
+https://ffmpeg.org/
+
+The selected GPL build includes libx264. FFmpeg and its bundled libraries are
+licensed by their respective authors under the licenses reported by that build.
+Run "bin\ffmpeg.exe -L" in the Windows package for the applicable license text
+and configuration.
+
+PyInstaller
+-----------
+PyInstaller is used only while building the Windows executable:
+https://pyinstaller.org/
+PyInstaller is distributed under GPL 2.0 with an exception allowing generated
+applications to be distributed under the application's own terms.

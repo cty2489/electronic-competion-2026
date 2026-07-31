@@ -1,0 +1,7 @@
+build/
+Objects/
+Listings/
+*.uvguix.*
+*.uvoptx
+*.bak
+*.dep

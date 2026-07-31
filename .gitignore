@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# STM32 build output (GCC + Keil)
+build/
+Objects/
+Listings/
+*.uvguix.*
+*.uvoptx
+*.bak
+*.dep
+DebugConfig/
+
+# Python
+__pycache__/
+*.pyc
+.venv*/
+
+# Redundant archives -- the unpacked sources are tracked instead
+钢制2.zip
+MaixCAM_AutoRecorder_Source_For_Windows.zip
+MaixCAM_AutoRecorder_Source_For_Windows.sha256.txt
+
+# Packaging output
+dist/
+release/

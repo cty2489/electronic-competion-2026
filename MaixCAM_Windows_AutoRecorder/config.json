@@ -1,0 +1,19 @@
+{
+  "stream_port": 8000,
+  "stream_path": "/stream",
+  "manual_ip": "",
+  "recording_dir": "",
+  "segment_minutes": 5,
+  "output_fps": 10,
+  "preview_width": 960,
+  "preview_height": 540,
+  "auto_open_preview": true,
+  "scan_interval_seconds": 3.0,
+  "connect_timeout_seconds": 0.4,
+  "probe_timeout_seconds": 2.0,
+  "scan_workers": 32,
+  "max_scan_hosts": 512,
+  "ffmpeg_io_timeout_seconds": 5.0,
+  "disk_check_seconds": 30.0,
+  "min_free_gb": 2.0
+}

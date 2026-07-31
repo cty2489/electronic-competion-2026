@@ -1,0 +1,8 @@
+id: tes6
+name: 策划2
+version: 1.0.2
+author: '11'
+icon: ''
+desc: '2 '
+files:
+  - main.py

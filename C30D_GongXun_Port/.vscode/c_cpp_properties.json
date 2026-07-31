@@ -1,0 +1,22 @@
+{
+  "version": 4,
+  "configurations": [
+    {
+      "name": "STM32F407VE GCC",
+      "compilerPath": "/Applications/arm-gnu-toolchain-15.2.rel1-darwin-arm64-arm-none-eabi/bin/arm-none-eabi-gcc",
+      "intelliSenseMode": "gcc-arm",
+      "cStandard": "c99",
+      "defines": [
+        "USE_STDPERIPH_DRIVER",
+        "STM32F40_41xxx"
+      ],
+      "includePath": [
+        "${workspaceFolder}/Start",
+        "${workspaceFolder}/Library",
+        "${workspaceFolder}/System",
+        "${workspaceFolder}/Hardware",
+        "${workspaceFolder}/User"
+      ]
+    }
+  ]
+}
