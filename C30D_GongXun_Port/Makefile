@@ -45,6 +45,7 @@ C_SOURCES := \
 	User/BallBalanceTest.c \
 	User/BallVisionTest.c \
 	User/DCMotorTest.c \
+	User/DriveBalanceTest.c \
 	User/StepMotorTest.c \
 	User/TaskMenu.c \
 	User/stm32f4xx_it.c

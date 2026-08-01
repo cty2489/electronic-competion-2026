@@ -634,6 +634,16 @@
               <FilePath>.\User\StepMotorTest.h</FilePath>
             </File>
             <File>
+              <FileName>DriveBalanceTest.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\User\DriveBalanceTest.c</FilePath>
+            </File>
+            <File>
+              <FileName>DriveBalanceTest.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>.\User\DriveBalanceTest.h</FilePath>
+            </File>
+            <File>
               <FileName>TaskMenu.c</FileName>
               <FileType>1</FileType>
               <FilePath>.\User\TaskMenu.c</FilePath>

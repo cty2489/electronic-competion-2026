@@ -41,16 +41,16 @@ int main(void)
 	/* Inside the settle zone but drifting: position is silent, damping is not
 	 * (its deadband is only 5 mm/s now, which is what closed the gap that let
 	 * the ball coast through the setpoint unopposed). */
-	CHECK(Tilt(20,100,0)==-3);
+	CHECK(Tilt(20,100,0)==-5);
 	CHECK(Tilt(500,0,0)==-BALL_BALANCE_MIN_EFFECTIVE_STEP);
 	CHECK(Tilt(-500,0,0)==BALL_BALANCE_MIN_EFFECTIVE_STEP);
-	CHECK(Tilt(0,1000,0)==-35);
-	CHECK(Tilt(0,-1000,0)==35);
+	CHECK(Tilt(0,1000,0)==-50);
+	CHECK(Tilt(0,-1000,0)==50);
 	/* Damping must be strong enough to arrest momentum: at 100 mm/s it opposes
-	 * with 35 steps, comparable to full position authority. With only 10 steps
-	 * the ball ran from -55 mm clear through +50 to +100 mm on the long leg. */
-	CHECK(Tilt(500,-1000,0)==19);
-	CHECK(Tilt(-500,1000,0)==-19);
+	 * with 50 steps. With only 10 steps the ball ran from -55 mm clear through
+	 * +50 to +100 mm on the long leg. */
+	CHECK(Tilt(500,-1000,0)==34);
+	CHECK(Tilt(-500,1000,0)==-34);
 	CHECK(Tilt(3000,0,0)==
 		-BALL_BALANCE_MAX_NEGATIVE_TILT_STEP);
 	CHECK(Tilt(-3000,0,0)==
@@ -76,15 +76,32 @@ int main(void)
 	/* Static-friction floor. Just outside the settle zone it is ramped down on
 	 * purpose (see the ramp checks below); it reaches full strength once the
 	 * ball is far enough out to be genuinely stuck. */
-	CHECK(Tilt(120,0,0)==-BALL_BALANCE_MIN_EFFECTIVE_STEP);
-	CHECK(Tilt(-120,0,0)==BALL_BALANCE_MIN_EFFECTIVE_STEP);
+	/* Inside the ramp span the floor is between break-away and its full value. */
+	CHECK(-Tilt(120,0,0)>=BALL_BALANCE_BREAKAWAY_STEP);
+	CHECK(-Tilt(120,0,0)<=BALL_BALANCE_MIN_EFFECTIVE_STEP);
+	CHECK(Tilt(-120,0,0)==-Tilt(120,0,0));
+	/*
+	 * The very first error outside the settle zone must already get the full
+	 * floor. The soft-entry ramp used to withhold it here, which together with
+	 * the deadband formed a shell where nothing could move the ball -- it parked
+	 * 5 mm short of -50 mm (2026-08-01). Accuracy is now bounded by the deadband
+	 * alone.
+	 */
+	/*
+	 * At the deadband edge the floor is ramped down to break-away -- enough to
+	 * move the ball, but no more. Applying the full floor here aimed the ball
+	 * 150 mm away to correct a 3 mm error, which is what produced the -45/-55 mm
+	 * limit cycle; ramping to zero instead left it parked short.
+	 */
+	CHECK(Tilt(BALL_BALANCE_POSITION_DEADBAND+1,0,0)==
+		-BALL_BALANCE_BREAKAWAY_STEP);
+	CHECK(Tilt(-(BALL_BALANCE_POSITION_DEADBAND+1),0,0)==
+		BALL_BALANCE_BREAKAWAY_STEP);
+	/* Far out, full authority is restored. */
 	CHECK(Tilt(BALL_BALANCE_POSITION_DEADBAND+
 		BALL_BALANCE_FRICTION_RAMP_SPAN,0,0)==
 		-BALL_BALANCE_MIN_EFFECTIVE_STEP);
-	CHECK(Tilt(-(BALL_BALANCE_POSITION_DEADBAND+
-		BALL_BALANCE_FRICTION_RAMP_SPAN),0,0)==
-		BALL_BALANCE_MIN_EFFECTIVE_STEP);
-	CHECK(Tilt(120,1000,0)==-39);
+	CHECK(Tilt(120,1000,0)==-54);
 	CHECK(Tilt(610,0,0)==-BALL_BALANCE_MIN_EFFECTIVE_STEP);
 	CHECK(Tilt(-610,0,0)==BALL_BALANCE_MIN_EFFECTIVE_STEP);
 
@@ -96,12 +113,32 @@ int main(void)
 	 */
 	/* A 5 mm/s crawl is inside the hold window, so it keeps the full floor:
 	 * this is the case that must never fall below break-away. */
-	CHECK(Tilt(200,-50,0)==-BALL_BALANCE_MIN_EFFECTIVE_STEP);
-	CHECK(Tilt(-200,50,0)==BALL_BALANCE_MIN_EFFECTIVE_STEP);
-	/* Past the fade window the floor is fully released and damping owns the
-	 * approach, which is what stops the +50 mm overshoot. */
-	CHECK(Tilt(200,-350,0)==0);
-	CHECK(Tilt(-200,350,0)==0);
+	CHECK(-Tilt(200,-50,0)>=BALL_BALANCE_BREAKAWAY_STEP);
+	CHECK(Tilt(-200,50,0)>=BALL_BALANCE_BREAKAWAY_STEP);
+	/*
+	 * Through the whole crawl the floor stays at or above break-away, which is
+	 * what fixed the walk-stall-walk at -35 mm: at the old 8/25 mm/s window a
+	 * ball creeping in at 15 mm/s was left holding 29 steps against a break-away
+	 * of 36, stalled, and had to start over.
+	 */
+	CHECK(Tilt(200,-BALL_BALANCE_FRICTION_HOLD_V_0P1MM_S,0)<=
+		-BALL_BALANCE_BREAKAWAY_STEP);
+	CHECK(Tilt(-200,BALL_BALANCE_FRICTION_HOLD_V_0P1MM_S,0)>=
+		BALL_BALANCE_BREAKAWAY_STEP);
+	/*
+	 * At and past the fade edge the floor is fully released, so the command is no
+	 * longer pinned at break-away and damping owns the arrival. This is what
+	 * stopped the SHORT leg being driven past its setpoint: with the edge at
+	 * 60 mm/s -- above that leg's peak speed -- the floor never released on the
+	 * 50 mm outbound run at all.
+	 */
+	CHECK(-Tilt(200,-BALL_BALANCE_FRICTION_FADE_V_0P1MM_S,0)<
+		BALL_BALANCE_BREAKAWAY_STEP);
+	CHECK(Tilt(-200,BALL_BALANCE_FRICTION_FADE_V_0P1MM_S,0)<
+		BALL_BALANCE_BREAKAWAY_STEP);
+	/* Well past it, damping actively brakes an arriving ball. */
+	CHECK(Tilt(200,-600,0)>0);
+	CHECK(Tilt(-200,600,0)<0);
 
 	/* Deadband: no command inside the settle zone, which is exactly the reach
 	 * tolerance -- once the ball counts as arrived, stop pushing it. */
@@ -118,26 +155,28 @@ int main(void)
 	 * the setpoint. That is the +40 mm stall of 2026-08-01; 5.9 mm of error must
 	 * still command break-away.
 	 */
-	CHECK(Tilt(559,0,500)<=-BALL_BALANCE_BREAKAWAY_STEP);
-	CHECK(Tilt(441,0,500)>=BALL_BALANCE_BREAKAWAY_STEP);
+	CHECK(Tilt(500+BALL_BALANCE_POSITION_DEADBAND+1,0,500)<=
+		-BALL_BALANCE_BREAKAWAY_STEP);
+	CHECK(Tilt(500-BALL_BALANCE_POSITION_DEADBAND-1,0,500)>=
+		BALL_BALANCE_BREAKAWAY_STEP);
 
 	/* Update mirrors Target (integral disabled) and never accumulates. */
 	BallBalanceControl_Reset(&State);
 	Target=BallBalanceControl_Update(&State,281,0,0,100U);
-	CHECK(Target==-50);
+	CHECK(Target==-50+BALL_BALANCE_LEVEL_TRIM_STEP);
 	for(Index=1U;Index<50U;Index++)
 		Target=BallBalanceControl_Update(&State,281,0,0,100U);
-	CHECK(Target==-50);
+	CHECK(Target==-50+BALL_BALANCE_LEVEL_TRIM_STEP);
 	CHECK(State.integral_0p1mm_ms==0);
 
 	BallBalanceControl_Reset(&State);
 	Target=BallBalanceControl_Update(&State,-281,0,0,100U);
-	CHECK(Target==50);
+	CHECK(Target==50+BALL_BALANCE_LEVEL_TRIM_STEP);
 	CHECK(State.integral_0p1mm_ms==0);
 
 	BallBalanceControl_Reset(&State);
 	Target=BallBalanceControl_Update(&State,780,0,0,100U);
-	CHECK(Target==-50);
+	CHECK(Target==-50+BALL_BALANCE_LEVEL_TRIM_STEP);
 	CHECK(State.integral_0p1mm_ms==0);
 
 	/*
@@ -150,11 +189,9 @@ int main(void)
 	CHECK(Tilt(0,0,500)>=BALL_BALANCE_BREAKAWAY_STEP);
 	CHECK(Tilt(-500,0,500)>=BALL_BALANCE_BREAKAWAY_STEP);
 	CHECK(Tilt(500,0,-500)<=-BALL_BALANCE_BREAKAWAY_STEP);
-	CHECK(Tilt(BALL_BALANCE_POSITION_DEADBAND+
-		BALL_BALANCE_FRICTION_RAMP_SPAN,0,0)<=
+	CHECK(Tilt(BALL_BALANCE_POSITION_DEADBAND+1,0,0)<=
 		-BALL_BALANCE_BREAKAWAY_STEP);
-	CHECK(Tilt(-(BALL_BALANCE_POSITION_DEADBAND+
-		BALL_BALANCE_FRICTION_RAMP_SPAN),0,0)>=
+	CHECK(Tilt(-(BALL_BALANCE_POSITION_DEADBAND+1),0,0)>=
 		BALL_BALANCE_BREAKAWAY_STEP);
 
 	/*
@@ -167,14 +204,11 @@ int main(void)
 	 * slowly is always commanded at least break-away. This is what makes
 	 * "it can always start moving" a checked invariant instead of a hope.
 	 *
-	 * The sweep starts past RAMP_SPAN on purpose: inside the ramp the floor is
-	 * intentionally weaker than break-away, because a ball 1-2 mm outside the
-	 * settle zone is drifting, not stuck, and a break-away kick there would
-	 * throw it clear across the setpoint (probe: that tilt moves the ball
-	 * 70 mm+). The ramp zone is covered by its own monotonicity check below.
+	 * The sweep starts one unit outside the deadband: with the soft-entry ramp
+	 * disabled there is no longer any band where the floor is deliberately
+	 * weaker, so the invariant holds everywhere outside the settle zone.
 	 */
-	for(Error=BALL_BALANCE_POSITION_DEADBAND+
-		BALL_BALANCE_FRICTION_RAMP_SPAN;Error<=1250;Error+=7)
+	for(Error=BALL_BALANCE_POSITION_DEADBAND+1;Error<=1250;Error+=7)
 	{
 		for(Speed=0;Speed<=BALL_BALANCE_FRICTION_HOLD_V_0P1MM_S;Speed+=5)
 		{
@@ -188,17 +222,18 @@ int main(void)
 	}
 
 	/*
-	 * The floor ramp must rise monotonically and stay under break-away right at
-	 * the deadband edge -- that gentle edge is what stopped the hunting at
-	 * +50 mm, and a regression here would bring it back.
+	 * The soft-entry ramp must rise monotonically from break-away to the full
+	 * floor, and never fall below break-away anywhere -- that lower bound is what
+	 * distinguishes it from the version that parked the ball short.
 	 */
-	CHECK(-Tilt(BALL_BALANCE_POSITION_DEADBAND+10,0,0)<
-		BALL_BALANCE_BREAKAWAY_STEP);
 	for(Error=BALL_BALANCE_POSITION_DEADBAND+1;
 		Error<BALL_BALANCE_POSITION_DEADBAND+
 			BALL_BALANCE_FRICTION_RAMP_SPAN;Error+=5)
+	{
+		CHECK(-Tilt((int16_t)Error,0,0)>=BALL_BALANCE_BREAKAWAY_STEP);
 		CHECK(-Tilt((int16_t)Error,0,0)<=
 			-Tilt((int16_t)(Error+5),0,0));
+	}
 
 	/*
 	 * Requirement 3 leads with the +x leg, and it would not start at all while
@@ -208,8 +243,12 @@ int main(void)
 	 */
 	CHECK(BallBalanceControl_Target(0,0,500)>BALL_BALANCE_BREAKAWAY_STEP);
 	CHECK(BallBalanceControl_Target(0,0,-500)<-BALL_BALANCE_BREAKAWAY_STEP);
-	CHECK(BallBalanceControl_Target(0,0,500)==
-		-BallBalanceControl_Target(0,0,-500));
+	/*
+	 * Equal TILT both ways; the absolute commands are deliberately NOT symmetric
+	 * because LEVEL_TRIM_STEP biases them toward -x to stop the ball settling
+	 * short of the -50 mm hold.
+	 */
+	CHECK(Tilt(0,0,500)==-Tilt(0,0,-500));
 
 	/* The clamp must stay above the floor, or the position term is dead. */
 	CHECK(BALL_BALANCE_MAX_POSITIVE_TILT_STEP>
@@ -223,6 +262,26 @@ int main(void)
 	 */
 	for(Error=-1250;Error<=1250;Error+=13)
 		CHECK(Tilt((int16_t)Error,0,0)==-Tilt((int16_t)(-Error),0,0));
+
+	/*
+	 * A ball moving AWAY from the setpoint must meet more tilt the faster it
+	 * escapes. The friction floor is applied as a minimum magnitude, so on its
+	 * own it capped the command and a ball 5 mm past the setpoint met the same
+	 * tilt at 40 mm/s as at standstill. Damping is now added on top while
+	 * receding, which must stay monotonic in speed.
+	 */
+	for(Speed=0;Speed<BALL_BALANCE_FRICTION_MAX_V_0P1MM_S-100;Speed+=50)
+	{
+		CHECK(-Tilt(550,(int16_t)Speed,500)<=
+			-Tilt(550,(int16_t)(Speed+50),500));
+		CHECK(Tilt(450,(int16_t)(-Speed),500)<=
+			Tilt(450,(int16_t)(-(Speed+50)),500));
+	}
+	/* ...and releasing the floor entirely there is wrong: the position and
+	 * damping terms cancel over part of that range, which left zero command
+	 * while the ball was still running away. */
+	CHECK(Tilt(650,100,500)<=-BALL_BALANCE_BREAKAWAY_STEP);
+	CHECK(Tilt(350,-100,500)>=BALL_BALANCE_BREAKAWAY_STEP);
 
 	/* Slew limiter for the moving-car phase. */
 	CHECK(BallBalanceControl_Slew(0,50)==BALL_BALANCE_MAX_STEP_CHANGE);

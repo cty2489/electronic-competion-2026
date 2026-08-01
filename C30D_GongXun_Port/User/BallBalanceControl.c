@@ -18,21 +18,23 @@
 #define BALL_BALANCE_POSITION_GAIN_NUM       1
 #define BALL_BALANCE_POSITION_GAIN_DEN       (BALL_BALANCE_PLANT_MM_PER_STEP*10)
 /*
- * Damping raised 0.10 -> 0.35 step per mm/s.
+ * Damping 0.50 step per mm/s, raised from 0.35 because the ball still passed the
+ * setpoint slightly before correcting itself (rig, 2026-08-01). A small
+ * self-correcting overshoot is under-damping, not a structural fault: the loop
+ * converges, it just carries too much speed through the target.
  *
- * 0.10 was set on the assumption that the position term alone settles the ball.
- * That holds in steady state but ignores momentum: on the 100 mm leg the ball
- * reached ~100 mm/s, where 0.10 yields only 10 steps of braking and it sailed
- * from -55 mm through +50 to +100 (rig, 2026-08-01). The 50 mm leg never built
- * enough speed to show it.
+ * Damping was chosen over lowering the friction floor, which would also cut the
+ * overshoot but at the cost of start authority -- repeated stalls have been the
+ * more damaging failure on this rig. Damping is free of that risk because the
+ * velocity deadband (5 mm/s) zeroes this term for a resting ball, so a standing
+ * start still gets the full floor.
  *
- * 0.35 gives 35 steps at 100 mm/s -- comparable to the full position authority --
- * so the approach is genuinely damped. Simulation across plant damping C=1..3
- * (C=1 being the worst case that reproduced the observed overshoot) keeps the
- * peak inside +58 mm with this value.
+ * History: 0.10 assumed the position term alone settles the ball. True in steady
+ * state, but it ignores momentum -- at ~100 mm/s it braked with only 10 steps and
+ * the ball ran from -55 mm clear through +50 to +100 mm.
  */
-#define BALL_BALANCE_VELOCITY_GAIN_NUM       7
-#define BALL_BALANCE_VELOCITY_GAIN_DEN       200
+#define BALL_BALANCE_VELOCITY_GAIN_NUM       1
+#define BALL_BALANCE_VELOCITY_GAIN_DEN       20
 
 static int32_t BallBalanceControl_Abs(int32_t Value)
 {
@@ -127,10 +129,27 @@ static int32_t BallBalanceControl_Compute(int32_t Position,int32_t Velocity,
 	{
 		int32_t Floor=BALL_BALANCE_MIN_EFFECTIVE_STEP;
 		int32_t Closing=0;
+		int32_t Receding=0;
 
 		/* Closing speed: how fast the ball is moving toward the setpoint. */
 		if(Position>0&&QuietV<0)Closing=-QuietV;
 		else if(Position<0&&QuietV>0)Closing=QuietV;
+
+		/* Receding: moving AWAY from the setpoint under its own momentum. */
+		if(Position>0&&QuietV>0)Receding=QuietV;
+		else if(Position<0&&QuietV<0)Receding=-QuietV;
+
+		/*
+		 * A receding ball keeps the floor: it is being pushed back toward the
+		 * setpoint, which is the one case where a large tilt is unambiguously
+		 * right. Releasing it here was tried and is wrong -- with the floor gone,
+		 * the position and damping terms cancel over part of the outbound range
+		 * and the command fell to zero while the ball was still running away.
+		 *
+		 * The floor must NOT fade with receding speed the way it fades with
+		 * closing speed, because the faster the ball escapes the more tilt it
+		 * needs, not less. Only the closing fade below applies.
+		 */
 
 		/*
 		 * Fade to ZERO by the time damping engages. An earlier attempt faded
@@ -157,24 +176,45 @@ static int32_t BallBalanceControl_Compute(int32_t Position,int32_t Velocity,
 		}
 
 		/*
-		 * Ramp the floor in over the first FRICTION_RAMP_SPAN of error outside
-		 * the deadband instead of applying it as a step. A ball that has just
-		 * drifted 1 mm past the settle zone was getting the full floor, and
-		 * probe data shows that tilt relocates the ball 70 mm or more -- so the
-		 * correction for a 1 mm error threw it right back across the setpoint.
-		 * That was the remaining source of the hunting at +50 mm. Near the edge
-		 * the ball is barely displaced and still has momentum, so it needs a
-		 * gentle nudge; only a genuinely stuck ball, further out, needs the full
-		 * break-away tilt.
+		 * Soft entry: near the deadband edge, ramp the floor DOWN toward
+		 * break-away instead of applying its full value.
+		 *
+		 * The floor's own equilibrium is MIN_EFFECTIVE_STEP * PLANT_MM_PER_STEP
+		 * (150 mm), so applying it to correct a few mm of error hurls the ball
+		 * clear across the setpoint -- that was the -45/-55 mm limit cycle. But
+		 * ramping down to ZERO is equally wrong: the ball then parks a few mm
+		 * short because nothing can break stiction. So the ramp floor is
+		 * break-away itself: always enough to move, never more than needed.
 		 */
-		if(Floor>0)
+		if(Floor>BALL_BALANCE_BREAKAWAY_STEP&&
+		   BALL_BALANCE_FRICTION_RAMP_SPAN>0)
 		{
 			int32_t Excess=BallBalanceControl_Abs(Position)-
 				BALL_BALANCE_POSITION_DEADBAND;
 
 			if(Excess<BALL_BALANCE_FRICTION_RAMP_SPAN)
-				Floor=Floor*Excess/BALL_BALANCE_FRICTION_RAMP_SPAN;
+			{
+				int32_t Extra=Floor-BALL_BALANCE_BREAKAWAY_STEP;
+
+				Floor=BALL_BALANCE_BREAKAWAY_STEP+
+					Extra*Excess/BALL_BALANCE_FRICTION_RAMP_SPAN;
+			}
 		}
+
+		/*
+		 * While the ball recedes, add the damping term ON TOP of the floor
+		 * instead of letting the floor swallow it.
+		 *
+		 * The floor is applied below as a minimum MAGNITUDE, so on its own it
+		 * caps the command: a ball 5 mm past the setpoint got the same tilt at
+		 * 40 mm/s as at standstill, and the faster it escaped the less relative
+		 * authority it met. Adding the damping magnitude restores "faster escape
+		 * gets more tilt" without weakening the stiction floor a stalled ball
+		 * depends on.
+		 */
+		if(Receding>0)
+			Floor+=BallBalanceControl_Abs(
+				BallBalanceControl_VelocityTerm(QuietV));
 
 		if(Position>BALL_BALANCE_POSITION_DEADBAND&&Target>-Floor)
 			Target=-Floor;

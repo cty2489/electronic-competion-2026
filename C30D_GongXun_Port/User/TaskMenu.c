@@ -10,6 +10,7 @@
 #include "BallBalanceControl.h"
 #include "BallBalanceTest.h"
 #include "DCMotorTest.h"
+#include "DriveBalanceTest.h"
 #endif
 
 /*
@@ -214,6 +215,9 @@ void TaskMenu_Run(void)
 				break;
 			case 1U:
 				BallBalanceTest_Run();
+				break;
+			case 2U:
+				DriveBalanceTest_Run();
 				break;
 			default:
 				TaskMenu_NotImplemented(Index);
