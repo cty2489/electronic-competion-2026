@@ -30,17 +30,31 @@
 #define STEP_MOTOR_TEST_ACC          80U
 
 /*
- * Negative steps tilt toward -x, matching task 1's first leg.
+ * Absolute driver positions to test, ALTERNATING OUTWARD from 0 in growing
+ * magnitude.
  *
- * Fine sweep in 2-step increments. The first probe jumped 30 -> 40, so all it
- * established was that break-away lies somewhere in (30,40]; every controller
- * constant since has been derived from the pessimistic end of that interval,
- * and the ball kept alternating between stalling and overshooting because the
- * "can start" and "will not overshoot" bounds are only a few steps apart. This
- * resolves break-away to within 2 steps so those bounds stop overlapping.
+ * What is being measured is the STICTION BAND: the contiguous span of absolute
+ * commands in which a ball at rest stays at rest. Its midpoint is true level
+ * (BALL_BALANCE_LEVEL_TRIM_STEP) and its half-width is break-away
+ * (BALL_BALANCE_BREAKAWAY_STEP). Both had been derived from a probe whose +x
+ * ramp started at 28 -- already past break-away -- so 28 was only an upper bound
+ * and every constant downstream of it rested on a guess. Requirement 3 now leads
+ * with the +x leg and will not start at all, which is that error surfacing.
+ *
+ * Growing outward from 0 rather than sweeping in from an extreme keeps the tilt
+ * no larger than the measurement needs: the first magnitude that rolls the ball
+ * in each direction IS that edge of the band, and nothing beyond it is applied.
+ * A sweep starting at -60 would fling the ball to the rail end on its first few
+ * readings for no information gained.
+ *
+ * The sign convention makes no assumption about where level sits -- if level is
+ * offset far enough, small commands of BOTH signs can lie on the same side of it
+ * and roll the ball the same way. That is a valid reading, not a fault; record
+ * the direction seen at every step and the band falls out of the data.
  */
 static const int16_t StepMotorTest_Ramp[]=
-	{28,30,32,34,36,38,40,42,44,48};
+	{-6,6,-12,12,-18,18,-24,24,-30,30,
+	 -36,36,-44,44,-52,52,-60,60};
 #define STEP_MOTOR_TEST_RAMP_COUNT \
 	(sizeof(StepMotorTest_Ramp)/sizeof(StepMotorTest_Ramp[0]))
 
@@ -101,16 +115,15 @@ void StepMotorTest_Run(void)
 {
 	const uint8_t ID=STEP_MOTOR_TEST_ID;
 	uint8_t Index;
-	uint8_t Pass;
 
 	SystemCoreClockUpdate();
 	StepMotorTest_KeyInit();
 	OLED_Init();
 
 	OLED_Clear();
-	OLED_ShowString(1,1,"PROBE 28-48 BIDI");
-	OLED_ShowString(2,1,"PASS1 -X PASS2+X");
-	OLED_ShowString(3,1,"LEVEL = ABS 0   ");
+	OLED_ShowString(1,1,"STICTION BAND   ");
+	OLED_ShowString(2,1,"+/-6 OUT TO +/-60");
+	OLED_ShowString(3,1,"NOTE -X/HOLD/+X ");
 	OLED_ShowString(4,1,"PRESS PE0       ");
 
 	StepMotor_Init();
@@ -122,54 +135,31 @@ void StepMotorTest_Run(void)
 	StepMotorTest_WaitKey();
 
 	/*
-	 * Both directions, because the rig behaves asymmetrically: the -x leg
-	 * reaches its setpoint while the +x leg overshoots or stalls. If break-away
-	 * differs between directions (a slightly out-of-level base, one-sided
-	 * linkage backlash, uneven rail wear all do this), then symmetric
-	 * controller constants must fail on one side whatever their value. Pass 1
-	 * tilts toward -x, pass 2 toward +x.
+	 * Return to absolute 0 before every reading so the ball is released from
+	 * rest. 0 is not true level, but it is known to sit inside the stiction band
+	 * -- the balance task relies on the ball holding still near the origin long
+	 * enough to latch three consecutive frames -- so the ball stays where it is
+	 * placed. If it will NOT stay at 0, that is itself the finding: it means
+	 * level is offset by more than break-away, and the sweep should be re-based.
 	 */
-	for(Pass=0U;Pass<2U;Pass++)
+	for(Index=0U;Index<(uint8_t)STEP_MOTOR_TEST_RAMP_COUNT;Index++)
 	{
-		for(Index=0U;Index<(uint8_t)STEP_MOTOR_TEST_RAMP_COUNT;Index++)
-		{
-			int16_t Magnitude=StepMotorTest_Ramp[Index];
-			int16_t Step=(Pass==0U)?(int16_t)(-Magnitude):Magnitude;
+		int16_t Step=StepMotorTest_Ramp[Index];
 
-			/*
-			 * Level first, and hold there while the ball is re-centred.
-			 * Without this the platform stays tilted from the previous step,
-			 * so the ball starts creeping before the next tilt is applied and
-			 * the reading is contaminated -- every step would look like it
-			 * rolled.
-			 */
-			OLED_ShowString(1,1,"LEVEL - RECENTER");
-			OLED_ShowString(3,1,"PE0 WHEN READY  ");
-			StepMotorTest_ShowIndex(Index,
-				(uint8_t)STEP_MOTOR_TEST_RAMP_COUNT);
-			StepMotor_MoveAbsolute(ID,0,
-				STEP_MOTOR_TEST_SPEED_RPM,STEP_MOTOR_TEST_ACC);
-			StepMotorTest_ShowStep(Step);
-			StepMotorTest_WaitKey();
+		StepMotor_MoveAbsolute(ID,0,
+			STEP_MOTOR_TEST_SPEED_RPM,STEP_MOTOR_TEST_ACC);
+		OLED_ShowString(1,1,"LEVEL - RECENTER");
+		StepMotorTest_ShowStep(Step);
+		OLED_ShowString(3,1,"NEXT TILT ABOVE ");
+		StepMotorTest_ShowIndex(Index,
+			(uint8_t)STEP_MOTOR_TEST_RAMP_COUNT);
+		StepMotorTest_WaitKey();
 
-			OLED_ShowString(1,1,(Pass==0U)?
-				"TILT TOWARD -X  ":"TILT TOWARD +X  ");
-			OLED_ShowString(3,1,"ROLLING ?       ");
-			StepMotor_MoveAbsolute(ID,Step,
-				STEP_MOTOR_TEST_SPEED_RPM,STEP_MOTOR_TEST_ACC);
-			StepMotorTest_WaitKey();
-		}
-
-		if(Pass==0U)
-		{
-			StepMotor_MoveAbsolute(ID,0,
-				STEP_MOTOR_TEST_SPEED_RPM,STEP_MOTOR_TEST_ACC);
-			OLED_ShowString(1,1,"PASS 1 (-X) END ");
-			OLED_ShowString(2,1,"NOW +X DIRECTION");
-			OLED_ShowString(3,1,"NOTE -X RESULT  ");
-			OLED_ShowString(4,1,"PE0 TO GO ON    ");
-			StepMotorTest_WaitKey();
-		}
+		StepMotor_MoveAbsolute(ID,Step,
+			STEP_MOTOR_TEST_SPEED_RPM,STEP_MOTOR_TEST_ACC);
+		OLED_ShowString(1,1,"TILT APPLIED    ");
+		OLED_ShowString(3,1,"-X / HOLD / +X ?");
+		StepMotorTest_WaitKey();
 	}
 
 	StepMotor_MoveAbsolute(ID,0,
@@ -177,9 +167,9 @@ void StepMotorTest_Run(void)
 	Delay_ms(500);
 	StepMotor_Stop(ID);
 	OLED_ShowString(1,1,"PROBE DONE      ");
-	OLED_ShowString(2,1,"MOTOR AT ZERO   ");
-	OLED_ShowString(3,1,"NOTE BOTH DIRS  ");
-	OLED_ShowString(4,1,"-X AND +X STEP  ");
+	OLED_ShowString(2,1,"BAND MIDPOINT   ");
+	OLED_ShowString(3,1,"= TRUE LEVEL    ");
+	OLED_ShowString(4,1,"HALFWIDTH=BRKAWY");
 
 	while(1)Delay_ms(50);
 }

@@ -10,19 +10,23 @@
 #include "BallBalanceTest.h"
 
 /*
- * Task 1 (stationary car): drive the ball 0 -> -50 mm -> +50 mm and hold +50.
- * The ZDT stepper auto-levels to its absolute 0 at power-on, so no mechanical
- * trim/zero move is needed here: absolute 0 == level. Timing runs from the
- * first setpoint move until the ball first reaches +50 within +/-10 mm.
+ * Requirement 3 (stationary car): drive the ball O -> +50 mm, turn back, then
+ * settle at -50 mm. Limits are 5 s total and 10 mm max error at each setpoint.
+ *
+ * The order is +50 first as the problem statement specifies; it also puts the
+ * final hold on the better-performing side (rig 2026-08-01: the -50 mm leg
+ * settled within ~0.2 mm, the +50 mm leg within ~5 mm).
+ *
+ * Absolute 0 is NOT level -- see BALL_BALANCE_LEVEL_TRIM_STEP. Timing runs from
+ * the first setpoint move until the ball first reaches -50 within +/-10 mm.
  */
-#define BALL_BALANCE_MOTOR_ID             1U
-#define BALL_BALANCE_MOTOR_SPEED_RPM      20U
-#define BALL_BALANCE_MOTOR_ACC            80U
+/* Motor ID and profile now live in BallBalanceTest.h, shared with the menu. */
 #define BALL_BALANCE_CONTROL_READY_FRAMES 3U
 #define BALL_BALANCE_STALE_MS             350U
 #define BALL_BALANCE_SAFE_X_0P1MM         1400
-#define BALL_BALANCE_REF_NEG_0P1MM        (-500)
-#define BALL_BALANCE_REF_POS_0P1MM        (500)
+/* First leg target, then the final hold target. */
+#define BALL_BALANCE_REF_FIRST_0P1MM      (500)
+#define BALL_BALANCE_REF_FINAL_0P1MM      (-500)
 #define BALL_BALANCE_REACH_TOL_0P1MM      100
 #define BALL_BALANCE_CENTER_TOL_0P1MM     100
 #define BALL_BALANCE_POLL_MS              5U
@@ -32,9 +36,9 @@
 typedef enum
 {
 	BALL_BALANCE_WAIT_CENTER=0,
-	BALL_BALANCE_GO_NEG,
-	BALL_BALANCE_GO_POS,
-	BALL_BALANCE_HOLD_POS
+	BALL_BALANCE_GO_FIRST,
+	BALL_BALANCE_GO_FINAL,
+	BALL_BALANCE_HOLD_FINAL
 }BallBalanceState;
 
 static uint32_t BallBalance_NowMs;
@@ -149,9 +153,9 @@ static const char *BallBalance_PhaseText(BallBalanceState State)
 {
 	switch(State)
 	{
-	case BALL_BALANCE_GO_NEG:  return "GO -50 mm       ";
-	case BALL_BALANCE_GO_POS:  return "GO +50 mm       ";
-	case BALL_BALANCE_HOLD_POS: return "HOLD +50 mm     ";
+	case BALL_BALANCE_GO_FIRST:  return "GO +50 mm       ";
+	case BALL_BALANCE_GO_FINAL:  return "GO -50 mm       ";
+	case BALL_BALANCE_HOLD_FINAL: return "HOLD -50 mm     ";
 	default:                   return "WAIT BALL AT 0  ";
 	}
 }
@@ -290,8 +294,8 @@ void BallBalanceTest_Run(void)
 
 					if(ReadyFrames>=BALL_BALANCE_CONTROL_READY_FRAMES)
 					{
-						State=BALL_BALANCE_GO_NEG;
-						Reference=BALL_BALANCE_REF_NEG_0P1MM;
+						State=BALL_BALANCE_GO_FIRST;
+						Reference=BALL_BALANCE_REF_FIRST_0P1MM;
 						BallBalanceControl_Reset(&Controller);
 						SeqStartMs=NowMs;
 						LastControlMs=NowMs;
@@ -319,19 +323,19 @@ void BallBalanceTest_Run(void)
 
 					if(BallBalance_Abs(Error)<=BALL_BALANCE_REACH_TOL_0P1MM)
 					{
-						if(State==BALL_BALANCE_GO_NEG)
+						if(State==BALL_BALANCE_GO_FIRST)
 						{
-							State=BALL_BALANCE_GO_POS;
-							Reference=BALL_BALANCE_REF_POS_0P1MM;
+							State=BALL_BALANCE_GO_FINAL;
+							Reference=BALL_BALANCE_REF_FINAL_0P1MM;
 						}
-						else if(State==BALL_BALANCE_GO_POS)
+						else if(State==BALL_BALANCE_GO_FINAL)
 						{
 							if(!HaveElapsed)
 							{
 								ElapsedMs=(uint32_t)(NowMs-SeqStartMs);
 								HaveElapsed=1U;
 							}
-							State=BALL_BALANCE_HOLD_POS;
+							State=BALL_BALANCE_HOLD_FINAL;
 						}
 					}
 				}

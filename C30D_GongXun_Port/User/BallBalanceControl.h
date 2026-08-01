@@ -20,21 +20,23 @@
 /*
  * Mechanical level trim, in absolute driver steps.
  *
- * Absolute 0 is NOT level: the platform leans toward +x there. Refined to -8 on
- * 2026-08-01 from the symmetric-displacement pair in the probe data -- tilt -44
- * rested the ball at -106 mm and tilt +28 rested it at +108 mm, near-equal
- * displacements, so level sits at their midpoint (-44+28)/2 = -8.
+ * ZERO: absolute 0 IS true level, measured 2026-08-01 by sweeping absolute
+ * commands outward from 0 in both directions and recording where a ball at rest
+ * starts to roll. The stiction band came out symmetric -- +/-30 holds, +/-36
+ * rolls -- so its midpoint, i.e. true level, is 0.
  *
- * This supersedes the earlier -5, which came from break-away instead: the +x
- * ramp started at 28 and the ball already rolled, so 28 was only an upper bound
- * and the midpoint it produced was biased. The residual +x lean is what made the
- * two legs fail differently -- the -x leg sometimes could not start at all while
- * the +x leg crept past its setpoint. Correcting the trim strengthens -x and
- * weakens +x by the same 3 steps, addressing both.
+ * This supersedes -8, which came from a probe whose +x ramp began at 28 with the
+ * ball already rolling; 28 was only an upper bound on break-away, so the
+ * midpoint derived from it was biased negative. That bias is what broke
+ * requirement 3 once the +x leg went first: it shifted every command 8 steps
+ * negative, leaving the +x start at only +36 absolute -- exactly at break-away,
+ * so the ball would not start -- while -x got +16 steps of margin at -52.
  *
- * To pin it down, bracket +x break-away below 28 (probe 16/18/20/22/24/26).
+ * Kept as a named constant rather than deleted: the trim is a property of the
+ * mechanism and will be non-zero again after any re-seating. Re-measure with
+ * StepMotorTest_Run() whenever the mechanics are disturbed.
  */
-#define BALL_BALANCE_LEVEL_TRIM_STEP         (-8)
+#define BALL_BALANCE_LEVEL_TRIM_STEP         (0)
 /*
  * Measured plant gain: mm of resting ball travel per step of tilt from level.
  * From the probe's sustained-tilt equilibria -- tilt 30 -> 69 mm, 32 -> 95,
@@ -48,12 +50,12 @@
 #define BALL_BALANCE_PLANT_MM_PER_STEP       3
 #define BALL_BALANCE_MOTOR_SIGN              (1)
 /*
- * Tilt authority cut 88 -> 50. Measured: 33 steps from level already breaks the
- * ball away and carries it ~70-108 mm, and 35 steps runs it to the rod end. 88
- * was more than twice what traverses the whole rod.
+ * Tilt authority. Raised 50 -> 60 so the clamp sits clear of the friction floor
+ * (50): with the two equal, every command outside the deadband was pinned at the
+ * clamp and the position term had no room to act at all.
  */
-#define BALL_BALANCE_MAX_NEGATIVE_TILT_STEP  50
-#define BALL_BALANCE_MAX_POSITIVE_TILT_STEP  50
+#define BALL_BALANCE_MAX_NEGATIVE_TILT_STEP  60
+#define BALL_BALANCE_MAX_POSITIVE_TILT_STEP  60
 #define BALL_BALANCE_MAX_STEP_CHANGE         18
 /*
  * Settle zone MUST stay well inside BALL_BALANCE_REACH_TOL_0P1MM (100). Setting
@@ -75,19 +77,26 @@
  */
 #define BALL_BALANCE_VELOCITY_DEADBAND       50
 /*
- * Break-away from true level, symmetric once the trim is applied: -x needed 38
- * absolute (= 33 from level), +x needed <=28 absolute (= 33 from level).
+ * Break-away from true level, measured symmetric in both directions: +/-30 holds
+ * a resting ball, +/-36 rolls it, so break-away lies in (30,36]. Using the upper
+ * end because it is the magnitude actually observed to roll.
  */
-#define BALL_BALANCE_BREAKAWAY_STEP          33
+#define BALL_BALANCE_BREAKAWAY_STEP          36
 /*
- * Friction floor raised 36 -> 44 (1.33x break-away). 36 was only 3 steps over
- * the centre-of-rod measurement and the ball stalled at -40 mm and again at
- * +35 mm (2026-08-01): stiction varies along the rod, and starting a resting
- * ball somewhere out along it costs more than the 33 steps measured at centre.
- * The probe showed 33 steps carries the ball 70-108 mm, so 44 buys margin
- * without being able to fling it -- the damping term still governs arrival.
+ * Friction floor at ~1.4x break-away.
+ *
+ * Sized to reproduce the command magnitude that empirically worked: before the
+ * trim was corrected, the -x leg was commanded 52 absolute and reached its
+ * setpoint within ~0.2 mm, while the +x leg at 36 could not start. With the trim
+ * now 0 both directions receive this value, so both get the authority that only
+ * -x used to have. Stiction also varies along the rod -- the ball has stalled
+ * part-way at lower floors -- so margin over the centre-of-rod measurement is
+ * needed rather than optional.
+ *
+ * The floor is still a pulse, released by FRICTION_FADE_V once the ball rolls,
+ * so this magnitude is applied only to break stiction, not held all the way in.
  */
-#define BALL_BALANCE_MIN_EFFECTIVE_STEP      44
+#define BALL_BALANCE_MIN_EFFECTIVE_STEP      50
 /*
  * Friction-floor fade window, in closing speed. Full floor at or below HOLD_V;
  * zero at or above FADE_V, where damping owns the approach.

@@ -1,8 +1,8 @@
-#include "BallBalanceTest.h"
+#include "TaskMenu.h"
 
 int main(void)
 {
-	BallBalanceTest_Run();
+	TaskMenu_Run();
 
 	while(1)
 	{

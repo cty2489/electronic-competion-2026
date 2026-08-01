@@ -634,6 +634,16 @@
               <FilePath>.\User\StepMotorTest.h</FilePath>
             </File>
             <File>
+              <FileName>TaskMenu.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>.\User\TaskMenu.c</FilePath>
+            </File>
+            <File>
+              <FileName>TaskMenu.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>.\User\TaskMenu.h</FilePath>
+            </File>
+            <File>
               <FileName>stm32f4xx_conf.h</FileName>
               <FileType>5</FileType>
               <FilePath>.\User\stm32f4xx_conf.h</FilePath>

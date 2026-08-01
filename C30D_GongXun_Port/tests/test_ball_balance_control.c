@@ -42,8 +42,8 @@ int main(void)
 	 * (its deadband is only 5 mm/s now, which is what closed the gap that let
 	 * the ball coast through the setpoint unopposed). */
 	CHECK(Tilt(20,100,0)==-3);
-	CHECK(Tilt(500,0,0)==-44);
-	CHECK(Tilt(-500,0,0)==44);
+	CHECK(Tilt(500,0,0)==-BALL_BALANCE_MIN_EFFECTIVE_STEP);
+	CHECK(Tilt(-500,0,0)==BALL_BALANCE_MIN_EFFECTIVE_STEP);
 	CHECK(Tilt(0,1000,0)==-35);
 	CHECK(Tilt(0,-1000,0)==35);
 	/* Damping must be strong enough to arrest momentum: at 100 mm/s it opposes
@@ -64,16 +64,14 @@ int main(void)
 	 * gain). Commanding zero there is what stalled the ball half-way to the
 	 * setpoint, because zero tilt has its equilibrium at the rod centre.
 	 */
-	CHECK(Tilt(0,0,500)==44);
+	CHECK(Tilt(0,0,500)==BALL_BALANCE_MIN_EFFECTIVE_STEP);
 	CHECK(Tilt(500,0,500)==500/(BALL_BALANCE_PLANT_MM_PER_STEP*10));
 	CHECK(Tilt(-500,0,-500)==-(500/(BALL_BALANCE_PLANT_MM_PER_STEP*10)));
 	CHECK(Tilt(0,0,0)==0);
 	/* 100 mm of error: the position term (100/3 = 33) already exceeds the
 	 * friction floor, and the standing tilt for the -50 mm reference (-16) adds
 	 * to it. Both terms come from the one measured plant gain. */
-	CHECK(Tilt(500,0,-500)==
-		-(1000/(BALL_BALANCE_PLANT_MM_PER_STEP*10))-
-		500/(BALL_BALANCE_PLANT_MM_PER_STEP*10));
+	CHECK(Tilt(500,0,-500)==-BALL_BALANCE_MIN_EFFECTIVE_STEP);
 
 	/* Static-friction floor. Just outside the settle zone it is ramped down on
 	 * purpose (see the ramp checks below); it reaches full strength once the
@@ -98,8 +96,8 @@ int main(void)
 	 */
 	/* A 5 mm/s crawl is inside the hold window, so it keeps the full floor:
 	 * this is the case that must never fall below break-away. */
-	CHECK(Tilt(200,-50,0)==-44);
-	CHECK(Tilt(-200,50,0)==44);
+	CHECK(Tilt(200,-50,0)==-BALL_BALANCE_MIN_EFFECTIVE_STEP);
+	CHECK(Tilt(-200,50,0)==BALL_BALANCE_MIN_EFFECTIVE_STEP);
 	/* Past the fade window the floor is fully released and damping owns the
 	 * approach, which is what stops the +50 mm overshoot. */
 	CHECK(Tilt(200,-350,0)==0);
@@ -126,20 +124,20 @@ int main(void)
 	/* Update mirrors Target (integral disabled) and never accumulates. */
 	BallBalanceControl_Reset(&State);
 	Target=BallBalanceControl_Update(&State,281,0,0,100U);
-	CHECK(Target==-52);
+	CHECK(Target==-50);
 	for(Index=1U;Index<50U;Index++)
 		Target=BallBalanceControl_Update(&State,281,0,0,100U);
-	CHECK(Target==-52);
+	CHECK(Target==-50);
 	CHECK(State.integral_0p1mm_ms==0);
 
 	BallBalanceControl_Reset(&State);
 	Target=BallBalanceControl_Update(&State,-281,0,0,100U);
-	CHECK(Target==36);
+	CHECK(Target==50);
 	CHECK(State.integral_0p1mm_ms==0);
 
 	BallBalanceControl_Reset(&State);
 	Target=BallBalanceControl_Update(&State,780,0,0,100U);
-	CHECK(Target==-52);
+	CHECK(Target==-50);
 	CHECK(State.integral_0p1mm_ms==0);
 
 	/*
@@ -201,6 +199,22 @@ int main(void)
 			BALL_BALANCE_FRICTION_RAMP_SPAN;Error+=5)
 		CHECK(-Tilt((int16_t)Error,0,0)<=
 			-Tilt((int16_t)(Error+5),0,0));
+
+	/*
+	 * Requirement 3 leads with the +x leg, and it would not start at all while
+	 * the trim was wrong: the command landed exactly on break-away going +x
+	 * while -x had 16 steps of margin. Both directions must clear break-away
+	 * from a standing start, by the same margin.
+	 */
+	CHECK(BallBalanceControl_Target(0,0,500)>BALL_BALANCE_BREAKAWAY_STEP);
+	CHECK(BallBalanceControl_Target(0,0,-500)<-BALL_BALANCE_BREAKAWAY_STEP);
+	CHECK(BallBalanceControl_Target(0,0,500)==
+		-BallBalanceControl_Target(0,0,-500));
+
+	/* The clamp must stay above the floor, or the position term is dead. */
+	CHECK(BALL_BALANCE_MAX_POSITIVE_TILT_STEP>
+		BALL_BALANCE_MIN_EFFECTIVE_STEP);
+	CHECK(BALL_BALANCE_MIN_EFFECTIVE_STEP>BALL_BALANCE_BREAKAWAY_STEP);
 
 	/*
 	 * Symmetry: the law must not favour one direction. Compare tilt to tilt --

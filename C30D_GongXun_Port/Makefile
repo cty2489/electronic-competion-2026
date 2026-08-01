@@ -46,6 +46,7 @@ C_SOURCES := \
 	User/BallVisionTest.c \
 	User/DCMotorTest.c \
 	User/StepMotorTest.c \
+	User/TaskMenu.c \
 	User/stm32f4xx_it.c
 
 OBJECTS := $(addprefix $(BUILD_DIR)/,$(C_SOURCES:.c=.o))
